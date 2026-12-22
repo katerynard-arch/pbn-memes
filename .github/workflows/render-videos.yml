@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Программы для монтажа
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-liberation python3-pil
+          sudo rm -f /var/lib/man-db/auto-update && sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-liberation python3-pil
           sudo curl -sL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp
           sudo chmod +x /usr/local/bin/yt-dlp && yt-dlp --version
       - name: Собираем ролики
