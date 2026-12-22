@@ -1,0 +1,29 @@
+name: Ролики
+on:
+  push:
+    paths: ['videos/**', 'robot/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: render
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Программы для монтажа
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-liberation python3-pil
+          sudo curl -sL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp
+          sudo chmod +x /usr/local/bin/yt-dlp && yt-dlp --version
+      - name: Собираем ролики
+        run: python3 robot/render.py
+      - name: Сохраняем готовое
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add ready || true
+          git diff --cached --quiet || (git commit -m "Ролики" && git pull --rebase && git push)
