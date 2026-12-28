@@ -13,12 +13,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - name: Программы для монтажа
         run: |
           sudo rm -f /var/lib/man-db/auto-update && sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg fonts-liberation python3-pil
           sudo curl -sL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp
           sudo chmod +x /usr/local/bin/yt-dlp && yt-dlp --version
       - name: Собираем ролики
+        env:
+          YTDLP_PROXY: ${{ secrets.YTDLP_PROXY }}
         run: python3 robot/render.py
       - name: Сохраняем готовое
         if: always()
