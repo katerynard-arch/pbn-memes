@@ -57,6 +57,10 @@ def overlay(path_png, logo_path, text, vy):
             d.text((W / 2, y + 20 + i * lh_ + lh_ / 2), l, font=f, fill=(12, 12, 12, 255), anchor='mm')
     im.save(path_png)
 
+def poster(mp4, ln):
+    # обложка поста (кадр с лого и подписью) — для канала проверки и Pinterest
+    subprocess.check_call([FF, '-nostdin', '-loglevel', 'error', '-y', '-ss', f'{max(0.5, ln / 3):.2f}', '-i', mp4, '-frames:v', '1', '-q:v', '3', mp4[:-4] + '_poster.jpg'])
+
 def render(src, country, out, meta=None):
     base = os.path.splitext(src)[0]; txt = base + '.txt'
     start, end, text, desc = None, None, '', []
@@ -82,6 +86,7 @@ def render(src, country, out, meta=None):
     n = 6; ln = end - start
     subprocess.check_call([FF, '-nostdin', '-loglevel', 'error', '-y', '-i', out, '-vf', f'fps={n}/{ln:.2f},scale=270:-2,tile={n}x1', '-frames:v', '1', out[:-4] + '.jpg'])
     os.remove(ov)
+    poster(out, ln)
     r = {'file': os.path.basename(out), 'country': country, 'text': text, 'desc': ' '.join(desc), 'sec': round(ln, 1), 'sound': has_a}
     if meta: r.update({k: meta[k] for k in ('url', 'title', 'author') if k in meta})
     return r
@@ -90,7 +95,8 @@ YTDLP = os.environ.get('YTDLP', 'yt-dlp')
 
 def fetch(url, tmp):
     # скачиваем ролик целиком (до 720p, до 300 МБ), нужный кусок вырезает render()
-    out = subprocess.run([YTDLP, '--no-playlist', '--no-warnings', '-q', '--no-simulate', '--max-filesize', '300M',
+    proxy = os.environ.get('YTDLP_PROXY', '').strip()  # домашний IP через прокси (секрет GitHub), чтобы YouTube не считал нас ботом
+    out = subprocess.run([YTDLP] + (['--proxy', proxy] if proxy else []) + ['--no-playlist', '--no-warnings', '-q', '--no-simulate', '--max-filesize', '300M',
                           '-f', 'bv*[height<=720]+ba/b[height<=720]/b', '--merge-output-format', 'mp4', '--ffmpeg-location', FF,
                           '-o', os.path.join(tmp, '%(extractor)s_%(id)s.%(ext)s'),
                           '--print', '%(extractor)s_%(id)s\t%(title)s\t%(uploader)s', '--print', 'after_move:filepath', url],
@@ -127,9 +133,15 @@ def main():
         idx = json.load(open(idx_path)) if os.path.exists(idx_path) else []
         done = {i.get('file') for i in idx}; done_urls = {i['url'] for i in idx if i.get('url')}
         d = f'videos/{country}'
+        # обложки для роликов, собранных до 22.12.2026
+        for it in idx:
+            mp = f"ready/{country}/{it.get('file', '')}"
+            if it.get('file') and os.path.exists(mp) and not os.path.exists(mp[:-4] + '_poster.jpg'):
+                try: poster(mp, float(it.get('sec') or 3)); print('обложка:', mp)
+                except Exception as e: print('ОШИБКА обложки:', mp, e)
         if not os.path.isdir(d): continue
         if os.path.exists(f'ready/{country}/errors.txt'): os.remove(f'ready/{country}/errors.txt')
-        bad += links(country, idx, done_urls)
+        links(country, idx, done_urls)  # не скачалась ссылка — не «ошибка робота», бот сам напишет об этом в Telegram
         for name in sorted(os.listdir(d)):
             if not name.lower().endswith(EXT): continue
             safe = re.sub(r'[^A-Za-z0-9_-]', '_', os.path.splitext(name)[0]) + '.mp4'
